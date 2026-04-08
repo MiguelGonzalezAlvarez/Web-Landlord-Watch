@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Country {
+  ES
+  PT
+}
+
+enum PropertyType {
+  RESIDENTIAL
+  COMMERCIAL
+  INDUSTRIAL
+  LAND
+}
+
+enum OwnershipType {
+  PRIVATE
+  FUND
+  UNKNOWN
+}
+
+model Property {
+  id               String        @id @default(cuid())
+  cadastralRef     String?       @unique
+  country          Country
+  address          String
+  city             String
+  province         String
+  municipality     String
+  postalCode       String?
+  latitude         Float
+  longitude        Float
+  propertyType     PropertyType
+  surfaceArea      Float?
+  purchaseDate     DateTime?
+  purchasePrice   Float?
+  currentRent      Float?
+  rentPerSqM       Float?
+  ownershipType    OwnershipType @default(UNKNOWN)
+  fundName         String?
+  source           String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  rentalHistory    RentalHistory[]
+  zone             Zone?         @relation(fields: [zoneId], references: [id])
+  zoneId           String?
+
+  @@index([country, city])
+  @@index([ownershipType])
+  @@index([latitude, longitude])
+}
+
+model Zone {
+  id               String   @id @default(cuid())
+  name             String
+  level            String
+  country          Country
+  province         String?
+  municipality     String?
+  geoJson          Json?
+  totalProperties  Int      @default(0)
+  fundOwnedCount   Int      @default(0)
+  avgRentPrice     Float?
+  avgPurchasePrice Float?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  properties       Property[]
+
+  @@index([country, level])
+  @@index([name])
+}
+
+model RentalHistory {
+  id          String   @id @default(cuid())
+  propertyId  String
+  date        DateTime
+  rentPrice   Float
+  rentPerSqM  Float?
+  source      String?
+  createdAt   DateTime @default(now())
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, date])
+}
+
+model DataSource {
+  id          String   @id @default(cuid())
+  name        String
+  type        String
+  url         String?
+  lastSync    DateTime?
+  status      String   @default("active")
+  recordCount Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String?
+  role          String   @default("user")
+  savedZones    Json[]   @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
