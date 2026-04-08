@@ -1,53 +1,45 @@
 "use client"
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { MapPinIcon, ArrowLeftIcon, StarIcon, TrashIcon } from 'lucide-react'
+import { MapPinIcon, ArrowLeftIcon, StarIcon, TrashIcon, Loader2Icon } from 'lucide-react'
 import { getCombinedSampleData } from '@/lib/sample-data'
 import { calculateZoneStats } from '@/lib/geo-utils'
 
-interface StoredUser {
-  name: string
-  email: string
-  role: string
-  savedZones: string[]
-}
-
-function getStoredUser(): StoredUser | null {
-  if (typeof window === 'undefined') return null
-  const stored = localStorage.getItem('landlord_user')
-  return stored ? JSON.parse(stored) : null
-}
-
 export default function FavoritesPage() {
   const router = useRouter()
+  const { data: session, status } = useSession()
   const sampleData = getCombinedSampleData()
-  
-  const storedUser = getStoredUser()
-  const [favoriteZones, setFavoriteZones] = useState<string[]>(storedUser?.savedZones || [])
+  const [isClient, setIsClient] = useState(false)
 
-  if (!storedUser) {
-    if (typeof window !== 'undefined') {
+  useEffect(() => {
+    setIsClient(true)
+  }, [])
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
       router.push('/auth/login')
     }
+  }, [status, router])
+
+  if (!isClient || status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p>Redirigiendo...</p>
+        <Loader2Icon className="h-8 w-8 animate-spin" />
       </div>
     )
   }
 
-  const removeFavorite = (zoneName: string) => {
-    const newFavorites = favoriteZones.filter(z => z !== zoneName)
-    setFavoriteZones(newFavorites)
-    
-    const updatedUser = { ...storedUser, savedZones: newFavorites }
-    localStorage.setItem('landlord_user', JSON.stringify(updatedUser))
+  if (!session?.user) {
+    return null
   }
+
+  const favoriteZones = session.user.savedZones || []
 
   const getZoneStats = (zoneName: string) => {
     return calculateZoneStats(sampleData, zoneName)
@@ -65,7 +57,7 @@ export default function FavoritesPage() {
               </Link>
             </Button>
             <div>
-              <h1 className="text-xl font-bold">Zonas Favoritas</h1>
+              <h1 className="text-xl font-bold">Mis Zonas Favoritas</h1>
               <p className="text-xs text-muted-foreground">
                 {favoriteZones.length} zonas guardadas
               </p>
@@ -104,7 +96,7 @@ export default function FavoritesPage() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 text-destructive"
-                        onClick={() => removeFavorite(zoneName)}
+                        disabled
                       >
                         <TrashIcon className="h-4 w-4" />
                       </Button>

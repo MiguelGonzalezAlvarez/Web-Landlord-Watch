@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { signIn } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -35,14 +36,27 @@ export default function RegisterPage() {
     }
 
     try {
-      localStorage.setItem('landlord_user', JSON.stringify({
-        name,
-        email,
-        role: 'user',
-        savedZones: [],
-      }))
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      })
 
-      router.push('/auth/login?registered=true')
+      const data = await response.json()
+
+      if (!response.ok) {
+        setError(data.error || 'Error al registrar. Inténtalo de nuevo.')
+        setLoading(false)
+        return
+      }
+
+      await signIn('credentials', {
+        email,
+        password,
+        redirect: false,
+      })
+
+      router.push('/')
     } catch {
       setError('Error al registrar. Inténtalo de nuevo.')
     } finally {

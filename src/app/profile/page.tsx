@@ -1,51 +1,46 @@
 "use client"
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { UserIcon, MapPinIcon, SaveIcon, ArrowLeftIcon } from 'lucide-react'
-
-interface StoredUser {
-  name: string
-  email: string
-  role: string
-  savedZones: string[]
-}
-
-function getStoredUser(): StoredUser | null {
-  if (typeof window === 'undefined') return null
-  const stored = localStorage.getItem('landlord_user')
-  return stored ? JSON.parse(stored) : null
-}
+import { UserIcon, MapPinIcon, SaveIcon, ArrowLeftIcon, Loader2Icon } from 'lucide-react'
 
 export default function ProfilePage() {
   const router = useRouter()
-  
-  const storedUser = getStoredUser()
-  const [name, setName] = useState(storedUser?.name || '')
-  const [email, setEmail] = useState(storedUser?.email || '')
+  const { data: session, status } = useSession()
   const [saved, setSaved] = useState(false)
+  const [isClient, setIsClient] = useState(false)
 
-  if (!storedUser) {
-    if (typeof window !== 'undefined') {
+  useEffect(() => {
+    setIsClient(true)
+  }, [])
+
+  useEffect(() => {
+    if (status === 'unauthenticated') {
       router.push('/auth/login')
     }
+  }, [status, router])
+
+  const handleSave = async () => {
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  if (!isClient || status === 'loading') {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p>Redirigiendo...</p>
+        <Loader2Icon className="h-8 w-8 animate-spin" />
       </div>
     )
   }
 
-  const handleSave = () => {
-    const updatedUser = { ...storedUser, name, email }
-    localStorage.setItem('landlord_user', JSON.stringify(updatedUser))
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2000)
+  if (!session?.user) {
+    return null
   }
 
   return (
@@ -88,8 +83,7 @@ export default function ProfilePage() {
                 </label>
                 <Input
                   id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  defaultValue={session.user.name || ''}
                   placeholder="Tu nombre"
                 />
               </div>
@@ -100,8 +94,8 @@ export default function ProfilePage() {
                 <Input
                   id="email"
                   type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={session.user.email || ''}
+                  disabled
                   placeholder="tu@email.com"
                 />
               </div>
@@ -122,11 +116,13 @@ export default function ProfilePage() {
             <CardContent>
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-muted/50 rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">{storedUser.savedZones?.length || 0}</p>
+                  <p className="text-2xl font-bold">
+                    {session.user.savedZones?.length || 0}
+                  </p>
                   <p className="text-sm text-muted-foreground">Zonas guardadas</p>
                 </div>
                 <div className="bg-muted/50 rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">{storedUser.role}</p>
+                  <p className="text-2xl font-bold capitalize">{session.user.role || 'user'}</p>
                   <p className="text-sm text-muted-foreground">Tipo de cuenta</p>
                 </div>
               </div>
@@ -144,9 +140,9 @@ export default function ProfilePage() {
             </CardHeader>
             <CardContent>
               <div className="flex items-center gap-2">
-                <Badge variant="secondary">Cuenta demo</Badge>
+                <Badge variant="default">Cuenta activa</Badge>
                 <span className="text-sm text-muted-foreground">
-                  Los datos se guardan localmente en tu navegador
+                  Autenticación con NextAuth
                 </span>
               </div>
             </CardContent>

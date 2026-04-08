@@ -21,21 +21,16 @@ import {
 import { getCombinedSampleData } from "@/lib/sample-data"
 import { calculateZoneStats, clusterByCity } from "@/lib/geo-utils"
 
-function getStoredUser() {
-  if (typeof window === 'undefined') return null
-  const stored = localStorage.getItem('landlord_user')
-  return stored ? JSON.parse(stored) : null
-}
-
 export default function Home() {
   const { data: session } = useSession()
   const sampleData = getCombinedSampleData()
   const [selectedZone, setSelectedZone] = useState<string | null>(null)
   const [favoriteZones, setFavoriteZones] = useState<string[]>(() => {
-    const user = getStoredUser()
-    return user?.savedZones || []
+    if (typeof window === 'undefined') return []
+    const stored = localStorage.getItem('favorites_zones')
+    return stored ? JSON.parse(stored) : []
   })
-  const isLoggedIn = !!(getStoredUser() || session)
+  const isLoggedIn = !!session
 
   const allStats = useMemo(() => {
     const uniqueCities = [...new Set(sampleData.features.map(f => f.properties.city))]
@@ -100,13 +95,7 @@ export default function Home() {
                       ? favoriteZones.filter(z => z !== selectedZone)
                       : [...favoriteZones, selectedZone]
                     setFavoriteZones(newFavorites)
-                    
-                    const stored = localStorage.getItem('landlord_user')
-                    if (stored) {
-                      const user = JSON.parse(stored)
-                      user.savedZones = newFavorites
-                      localStorage.setItem('landlord_user', JSON.stringify(user))
-                    }
+                    localStorage.setItem('favorites_zones', JSON.stringify(newFavorites))
                   }
                 }}
                 className="ml-2"
