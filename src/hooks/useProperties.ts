@@ -60,7 +60,7 @@ export function useProperties(options: UsePropertiesOptions = {}): UseProperties
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
   const allFeaturesRef = useRef<PropertyGeoJSON['features']>([])
 
-  const buildUrl = useCallback((pageNum: number, reset: boolean) => {
+  const buildUrl = useCallback((pageNum: number) => {
     const params = new URLSearchParams()
     if (country !== 'ALL') params.set('country', country)
     if (ownershipType !== 'ALL') params.set('ownershipType', ownershipType)
@@ -88,7 +88,7 @@ export function useProperties(options: UsePropertiesOptions = {}): UseProperties
       setLoading(true)
       setError(null)
 
-      const url = buildUrl(pageNum, reset)
+      const url = buildUrl(pageNum)
       const response = await fetch(url, {
         signal: abortControllerRef.current.signal,
       })
@@ -156,13 +156,13 @@ export function useProperties(options: UsePropertiesOptions = {}): UseProperties
         clearTimeout(debounceTimerRef.current)
       }
     }
-  }, [country, ownershipType, bounds, debounceMs])
+  }, [country, ownershipType, bounds, debounceMs, fetchProperties])
 
   useEffect(() => {
     if (page > 1) {
       fetchProperties(page, false)
     }
-  }, [page])
+  }, [page, fetchProperties])
 
   useEffect(() => {
     return () => {

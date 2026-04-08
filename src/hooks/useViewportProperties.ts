@@ -81,7 +81,7 @@ export function useViewportProperties(
 
     const debounceTimer = setTimeout(fetchInViewport, 150)
     return () => clearTimeout(debounceTimer)
-  }, [viewportState, maxFeatures])
+  }, [viewportState, maxFeatures, initialData])
 
   const stats = useMemo(() => {
     const features = data.features
