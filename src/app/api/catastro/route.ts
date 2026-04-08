@@ -71,28 +71,31 @@ export async function GET(request: Request) {
 
     const data: CatastroWFSResponse = await response.json()
 
-    const features = (data.features || []).map((f) => ({
-      type: "Feature" as const,
-      geometry: {
-        type: "Point" as const,
-        coordinates: Array.isArray(f.geometry.coordinates[0])
-          ? [(f.geometry.coordinates as number[][])[0][0], (f.geometry.coordinates as number[][])[0][1]]
-          : f.geometry.coordinates,
-      },
-      properties: {
-        refcat: f.properties?.refcat || f.properties?.["urb_vivienda.refcat"],
-        address: formatAddress(f.properties),
-        city: extractCity(f.properties),
-        province: extractProvince(f.properties),
-        municipality: extractMunicipality(f.properties),
-        propertyType: mapPropertyType(f.properties),
-        surfaceArea: f.properties?.stlrc?.stlsup || f.properties?.["sup terre"],
-        floors: f.properties?.stlrc?.stlnpdr || f.properties?.numei,
-        buildYear: f.properties?.stlrc?.anioant || f.properties?.anioant,
-        uso: f.properties?.stlrc?.stluso || f.properties?.uso,
-        conservation: f.properties?.stlrc?.stlcons || f.properties?.cons,
-      },
-    }))
+    const features = (data.features || []).map((f) => {
+      const stlrc = f.properties?.stlrc as Record<string, unknown> | undefined
+      return {
+        type: "Feature" as const,
+        geometry: {
+          type: "Point" as const,
+          coordinates: Array.isArray(f.geometry.coordinates[0])
+            ? [(f.geometry.coordinates as number[][])[0][0], (f.geometry.coordinates as number[][])[0][1]]
+            : f.geometry.coordinates,
+        },
+        properties: {
+          refcat: f.properties?.refcat || f.properties?.["urb_vivienda.refcat"],
+          address: formatAddress(f.properties),
+          city: extractCity(f.properties),
+          province: extractProvince(f.properties),
+          municipality: extractMunicipality(f.properties),
+          propertyType: mapPropertyType(f.properties),
+          surfaceArea: stlrc?.stlsup || f.properties?.["sup terre"],
+          floors: stlrc?.stlnpdr || f.properties?.numei,
+          buildYear: stlrc?.anioant || f.properties?.anioant,
+          uso: stlrc?.stluso || f.properties?.uso,
+          conservation: stlrc?.stlcons || f.properties?.cons,
+        },
+      }
+    })
 
     return NextResponse.json({
       type: "FeatureCollection",

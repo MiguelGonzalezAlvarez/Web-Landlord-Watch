@@ -45,12 +45,15 @@ export async function GET(request: Request) {
       data = data.municipios || data.results || []
     }
 
-    const municipios: CatastroMunicipio[] = (data as Record<string, unknown>[]).map((m: Record<string, unknown>) => ({
-      ine: String(m.ine || m.codine || m.municipio?.ine || ""),
-      name: String(m.name || m.nombre || m.municipio?.nm || ""),
-      cp: String(m.cp || m.codpos || m.municipio?.cp || ""),
-      province: provincia,
-    }))
+    const municipios: CatastroMunicipio[] = (data as Record<string, unknown>[]).map((m: Record<string, unknown>) => {
+      const muni = m.municipio as Record<string, unknown> | undefined
+      return {
+        ine: String(m.ine || m.codine || muni?.ine || ""),
+        name: String(m.name || m.nombre || muni?.nm || ""),
+        cp: String(m.cp || m.codpos || muni?.cp || ""),
+        province: provincia,
+      }
+    })
 
     return NextResponse.json({
       provincia,

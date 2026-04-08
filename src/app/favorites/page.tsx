@@ -39,7 +39,7 @@ export default function FavoritesPage() {
     return null
   }
 
-  const favoriteZones = session.user.savedZones || []
+  const favoriteZones = (session.user as { savedZones?: string[] }).savedZones || []
 
   const getZoneStats = (zoneName: string) => {
     return calculateZoneStats(sampleData, zoneName)

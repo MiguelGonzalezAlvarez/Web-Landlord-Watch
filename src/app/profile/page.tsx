@@ -117,7 +117,7 @@ export default function ProfilePage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-muted/50 rounded-lg p-4 text-center">
                   <p className="text-2xl font-bold">
-                    {session.user.savedZones?.length || 0}
+                    {(session.user as { savedZones?: string[] }).savedZones?.length || 0}
                   </p>
                   <p className="text-sm text-muted-foreground">Zonas guardadas</p>
                 </div>

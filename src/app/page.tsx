@@ -1,9 +1,11 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect, useRef } from "react"
 import { useSession } from "next-auth/react"
 import { PropertyMap } from "@/components/map/property-map"
 import { ZoneStatsPanel } from "@/components/map/zone-stats-panel"
+import { NotificationPanel } from "@/components/notifications/notification-panel"
+import { ToastContainer } from "@/components/notifications/toast-notification"
 import { Dashboard } from "@/components/dashboard/dashboard"
 import { UserNav } from "@/components/user-nav"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -20,6 +22,8 @@ import {
 } from "lucide-react"
 import { getCombinedSampleData } from "@/lib/sample-data"
 import { calculateZoneStats, clusterByCity } from "@/lib/geo-utils"
+import { useNotificationPreferences } from "@/hooks/useNotificationPreferences"
+import { NotificationAlert } from "@/types/notifications"
 
 export default function Home() {
   const { data: session } = useSession()
@@ -32,10 +36,40 @@ export default function Home() {
   })
   const isLoggedIn = !!session
 
+  const {
+    preferences,
+    checkThresholds,
+    dismissAlert,
+    unreadCount,
+  } = useNotificationPreferences()
+
   const allStats = useMemo(() => {
     const uniqueCities = [...new Set(sampleData.features.map(f => f.properties.city))]
     return uniqueCities.map(city => calculateZoneStats(sampleData, city))
   }, [sampleData])
+
+  const [toastAlerts, setToastAlerts] = useState<NotificationAlert[]>([])
+  const hasCheckedThresholds = useRef(false)
+
+  useEffect(() => {
+    if (hasCheckedThresholds.current || allStats.length === 0) return
+    hasCheckedThresholds.current = true
+
+    const newAlerts = checkThresholds(allStats)
+    if (newAlerts.length > 0 && preferences.notificationsEnabled) {
+      setToastAlerts(prev => [...prev, ...newAlerts])
+    }
+  }, [allStats, checkThresholds, preferences.notificationsEnabled])
+
+  const handleDismissToast = (alertId: string) => {
+    setToastAlerts(prev => prev.filter(a => a.id !== alertId))
+    dismissAlert(alertId)
+  }
+
+  const handleViewZoneFromToast = (zoneName: string) => {
+    setToastAlerts([])
+    setSelectedZone(zoneName)
+  }
 
   const clusters = useMemo(() => clusterByCity(sampleData), [sampleData])
 
@@ -80,6 +114,11 @@ export default function Home() {
               {zonesAbove50 > 0 && (
                 <Badge variant="destructive" className="text-xs">
                   {zonesAbove50} zonas en alerta
+                </Badge>
+              )}
+              {unreadCount > 0 && (
+                <Badge variant="outline" className="text-xs bg-red-50 border-red-200 text-red-600">
+                  {unreadCount} alertas sin leer
                 </Badge>
               )}
               <Button
@@ -174,7 +213,6 @@ export default function Home() {
             <CardContent className="p-0">
               <div className="h-[700px] w-full">
                 <PropertyMap 
-                  initialData={sampleData} 
                   clusters={clusters}
                   onZoneSelect={setSelectedZone}
                   selectedZone={selectedZone}
@@ -183,7 +221,12 @@ export default function Home() {
             </CardContent>
           </Card>
 
-          <div className="space-y-4">
+            <div className="space-y-4">
+            <NotificationPanel 
+              zoneStats={allStats}
+              onZoneSelect={setSelectedZone}
+            />
+
             <ZoneStatsPanel 
               stats={selectedZoneStats}
               allStats={allStats}
@@ -283,6 +326,12 @@ export default function Home() {
           <p className="mt-1">Fuentes: Catastro ES, INE España, dados.gov.pt Portugal</p>
         </div>
       </footer>
+
+      <ToastContainer 
+        alerts={toastAlerts}
+        onDismiss={handleDismissToast}
+        onViewZone={handleViewZoneFromToast}
+      />
     </div>
   )
 }

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
-import { PrismaClient, PropertyType, OwnershipType, Country } from "@prisma/client"
-
-const prisma = new PrismaClient()
+import { PropertyType, OwnershipType, Country } from "@prisma/client"
+import { prisma } from "@/lib/prisma"
 
 const CATASTRO_WFS_URL = "https://www.sedecatastro.gob.es/BCYC_LayerCatalog/BCYC_URB_VIVIENDA_EESS/wfs"
 
@@ -214,7 +213,8 @@ function extractMunicipality(props: Record<string, unknown>): string {
 }
 
 function mapPropertyType(props: Record<string, unknown>): string {
-  const uso = props.uso || props.stluso || props.stlrc?.stluso || ""
+  const stlrc = props.stlrc as Record<string, unknown> | undefined
+  const uso = props.uso || props.stluso || stlrc?.stluso || ""
   if (typeof uso === "string") {
     if (uso.includes("RESIDENTIAL") || uso.includes("VIVIENDA") || uso === "V") return "RESIDENTIAL"
     if (uso.includes("COMMERCIAL") || uso.includes("COMERCIAL") || uso === "C") return "COMMERCIAL"
