@@ -5,7 +5,41 @@ const CACHE_TTL = {
   DAY: 86400,
 }
 
-const cache = new Map<string, { data: unknown; expiry: number }>()
+interface CacheEntry {
+  data: unknown
+  expiry: number
+}
+
+const cache = new Map<string, CacheEntry>()
+let lastCleanup = Date.now()
+const CLEANUP_INTERVAL = 60000
+const MAX_CACHE_SIZE = 1000
+
+function cleanupCache(): void {
+  const now = Date.now()
+  
+  if (now - lastCleanup < CLEANUP_INTERVAL && cache.size < MAX_CACHE_SIZE) {
+    return
+  }
+  
+  for (const [key, entry] of cache.entries()) {
+    if (entry.expiry < now) {
+      cache.delete(key)
+    }
+  }
+  
+  if (cache.size > MAX_CACHE_SIZE) {
+    const entries = Array.from(cache.entries())
+    entries.sort((a, b) => a[1].expiry - b[1].expiry)
+    
+    const toRemove = entries.slice(0, Math.floor(MAX_CACHE_SIZE * 0.2))
+    for (const [key] of toRemove) {
+      cache.delete(key)
+    }
+  }
+  
+  lastCleanup = now
+}
 
 export function getCache<T>(key: string): T | null {
   if (typeof window !== 'undefined') {
@@ -24,6 +58,8 @@ export function getCache<T>(key: string): T | null {
     return null
   }
 
+  cleanupCache()
+  
   const entry = cache.get(key)
   if (entry && entry.expiry > Date.now()) {
     return entry.data as T
@@ -43,6 +79,7 @@ export function setCache<T>(key: string, data: T, ttlSeconds: number = CACHE_TTL
     return
   }
 
+  cleanupCache()
   cache.set(key, { data, expiry })
 }
 
@@ -92,29 +129,5 @@ export const cacheKeys = {
   trends: (period?: string) => `trends_${period || 'all'}`,
   userFavorites: (userId?: string) => `favorites_${userId || 'anonymous'}`,
 } as const
-
-export function memoize<T extends (...args: unknown[]) => unknown>(
-  fn: T,
-  keyGenerator: (...args: Parameters<T>) => string,
-  ttlSeconds: number = CACHE_TTL.MEDIUM
-): T {
-  const memoized = (...args: Parameters<T>): unknown => {
-    const key = keyGenerator(...args)
-    const cached = getCache(key)
-    if (cached !== null) {
-      return cached
-    }
-    const result = fn(...args)
-    if (result instanceof Promise) {
-      return result.then(data => {
-        setCache(key, data, ttlSeconds)
-        return data
-      })
-    }
-    setCache(key, result, ttlSeconds)
-    return result
-  }
-  return memoized as T
-}
 
 export { CACHE_TTL }

@@ -1,104 +1,126 @@
 import { NextResponse } from "next/server"
-
-interface Report {
-  id: string
-  userId?: string
-  address: string
-  city: string
-  province: string
-  country: string
-  latitude: number
-  longitude: number
-  description?: string
-  evidenceUrl?: string
-  status: string
-  adminNotes?: string
-  createdAt: string
-  updatedAt: string
-}
-
-const STORAGE_KEY = "landlord_reports"
-
-function getReports(): Report[] {
-  if (typeof window === "undefined") return []
-  const stored = localStorage.getItem(STORAGE_KEY)
-  return stored ? JSON.parse(stored) : []
-}
-
-function saveReports(reports: Report[]) {
-  if (typeof window === "undefined") return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(reports))
-}
+import { prisma } from "@/lib/prisma"
+import { auth } from "@/auth"
+import { Prisma } from "@prisma/client"
 
 export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url)
-  const status = searchParams.get("status")
-  const city = searchParams.get("city")
-  const limit = parseInt(searchParams.get("limit") || "50")
+  try {
+    const { searchParams } = new URL(request.url)
+    const status = searchParams.get("status")
+    const city = searchParams.get("city")
+    const limit = parseInt(searchParams.get("limit") || "50")
 
-  let reports = getReports()
+    const where: Prisma.ReportWhereInput = {}
+    
+    if (status) {
+      where.status = status
+    }
+    if (city) {
+      where.city = { contains: city, mode: 'insensitive' }
+    }
 
-  if (status) {
-    reports = reports.filter(r => r.status === status)
+    const [reports, total, pending, approved, rejected] = await Promise.all([
+      prisma.report.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      }),
+      prisma.report.count(),
+      prisma.report.count({ where: { status: 'pending' } }),
+      prisma.report.count({ where: { status: 'approved' } }),
+      prisma.report.count({ where: { status: 'rejected' } }),
+    ])
+
+    return NextResponse.json({
+      reports,
+      total: reports.length,
+      stats: { total, pending, approved, rejected },
+    })
+  } catch (error) {
+    console.error("Error fetching reports:", error)
+    return NextResponse.json(
+      { error: "Error al obtener los reportes" },
+      { status: 500 }
+    )
   }
-  if (city) {
-    reports = reports.filter(r => r.city.toLowerCase().includes(city.toLowerCase()))
-  }
-
-  reports = reports.slice(0, limit)
-
-  return NextResponse.json({
-    reports,
-    total: reports.length,
-    stats: {
-      total: getReports().length,
-      pending: getReports().filter(r => r.status === "pending").length,
-      approved: getReports().filter(r => r.status === "approved").length,
-      rejected: getReports().filter(r => r.status === "rejected").length,
-    },
-  })
 }
 
 export async function POST(request: Request) {
   try {
+    const session = await auth()
     const body = await request.json()
-    const { address, city, province, latitude, longitude, description, evidenceUrl, userId } = body
+    const { address, city, province, latitude, longitude, description, evidenceUrl } = body
 
-    if (!address || !city || !province || !latitude || !longitude) {
+    if (!address || !city || !province || latitude === undefined || longitude === undefined) {
       return NextResponse.json(
         { error: "Faltan campos requeridos" },
         { status: 400 }
       )
     }
 
-    const country = ["lisboa", "porto", "braga", "faro", "coimbra"].some(c =>
-      province.toLowerCase().includes(c)
-    ) ? "PT" : "ES"
+    const ptCities = ["lisboa", "porto", "braga", "faro", "coimbra"]
+    const country = ptCities.some(c => province.toLowerCase().includes(c)) ? "PT" : "ES"
 
-    const report: Report = {
-      id: `report-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      userId,
-      address,
-      city,
-      province,
-      country,
-      latitude: parseFloat(latitude),
-      longitude: parseFloat(longitude),
-      description,
-      evidenceUrl,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }
-
-    const reports = getReports()
-    reports.unshift(report)
-    saveReports(reports)
+    const report = await prisma.report.create({
+      data: {
+        address,
+        city,
+        province,
+        country: country as "ES" | "PT",
+        latitude: parseFloat(String(latitude)),
+        longitude: parseFloat(String(longitude)),
+        description,
+        evidenceUrl,
+        userId: (session?.user as { id?: string })?.id || null,
+        status: "pending",
+      },
+    })
 
     return NextResponse.json({ report, message: "Reporte creado exitosamente" })
-  } catch {
+  } catch (error) {
+    console.error("Error creating report:", error)
     return NextResponse.json(
       { error: "Error al crear el reporte" },
+      { status: 500 }
+    )
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const session = await auth()
+    const isAdmin = (session?.user as { role?: string })?.role === "admin"
+    
+    if (!isAdmin) {
+      return NextResponse.json(
+        { error: "No autorizado" },
+        { status: 403 }
+      )
+    }
+
+    const body = await request.json()
+    const { id, status, adminNotes } = body
+
+    if (!id || !status) {
+      return NextResponse.json(
+        { error: "ID y status son requeridos" },
+        { status: 400 }
+      )
+    }
+
+    const report = await prisma.report.update({
+      where: { id },
+      data: {
+        status,
+        adminNotes,
+      },
+    })
+
+    return NextResponse.json({ report, message: "Reporte actualizado" })
+  } catch (error) {
+    console.error("Error updating report:", error)
+    return NextResponse.json(
+      { error: "Error al actualizar el reporte" },
       { status: 500 }
     )
   }

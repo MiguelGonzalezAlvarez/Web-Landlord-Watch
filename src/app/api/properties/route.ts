@@ -3,6 +3,8 @@ import { getCombinedSampleData } from '@/lib/sample-data'
 import { PropertyGeoJSON } from '@/types/geo'
 import { getCache, setCache, cacheKeys, CACHE_TTL } from '@/lib/cache'
 import { checkRateLimit, rateLimitResponse, rateLimitHeaders } from '@/lib/rate-limit'
+import { prisma } from '@/lib/prisma'
+import { Prisma } from '@prisma/client'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +16,142 @@ interface PaginationMeta {
   page: number
   limit: number
   hasMore: boolean
+}
+
+async function fetchFromDatabase(params: {
+  country?: string | null
+  ownershipType?: string | null
+  north?: number
+  south?: number
+  east?: number
+  west?: number
+  page: number
+  limit: number
+}): Promise<PropertyGeoJSON & { _meta?: PaginationMeta }> {
+  const where: Prisma.PropertyWhereInput = {}
+
+  if (params.country && params.country !== 'ALL') {
+    where.country = params.country === 'ES' ? 'ES' : 'PT'
+  }
+
+  if (params.ownershipType && params.ownershipType !== 'ALL') {
+    where.ownershipType = params.ownershipType as 'FUND' | 'PRIVATE' | 'UNKNOWN'
+  }
+
+  if (params.north && params.south && params.east && params.west) {
+    where.latitude = {
+      gte: params.south,
+      lte: params.north,
+    }
+    where.longitude = {
+      gte: params.west,
+      lte: params.east,
+    }
+  }
+
+  const [properties, total] = await Promise.all([
+    prisma.property.findMany({
+      where,
+      skip: (params.page - 1) * params.limit,
+      take: params.limit,
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.property.count({ where }),
+  ])
+
+  const features: PropertyGeoJSON['features'] = properties.map(p => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Point',
+      coordinates: [p.longitude, p.latitude] as [number, number],
+    },
+    properties: {
+      id: p.id,
+      address: p.address,
+      city: p.city,
+      province: p.province,
+      propertyType: p.propertyType,
+      ownershipType: p.ownershipType,
+      fundName: p.fundName,
+      purchasePrice: p.purchasePrice,
+      currentRent: p.currentRent,
+      surfaceArea: p.surfaceArea,
+      source: p.source,
+      zoneId: p.zoneId || undefined,
+    },
+  }))
+
+  return {
+    type: 'FeatureCollection',
+    features,
+    _meta: {
+      total,
+      returned: features.length,
+      page: params.page,
+      limit: params.limit,
+      hasMore: (params.page - 1) * params.limit + features.length < total,
+    },
+  }
+}
+
+function transformSampleData(data: PropertyGeoJSON, params: {
+  country?: string | null
+  ownershipType?: string | null
+  north?: string | null
+  south?: string | null
+  east?: string | null
+  west?: string | null
+  page: number
+  limit: number
+}): PropertyGeoJSON & { _meta?: PaginationMeta } {
+  let features = [...data.features]
+
+  if (params.country && params.country !== 'ALL') {
+    features = features.filter(f => {
+      const lat = f.geometry.coordinates[1]
+      return (params.country === 'ES' && lat > 36) || (params.country === 'PT' && lat <= 42 && lat > 36)
+    })
+  }
+
+  if (params.ownershipType && params.ownershipType !== 'ALL') {
+    features = features.filter(f => f.properties.ownershipType === params.ownershipType)
+  }
+
+  if (params.north && params.south && params.east && params.west) {
+    const bounds = {
+      north: parseFloat(params.north),
+      south: parseFloat(params.south),
+      east: parseFloat(params.east),
+      west: parseFloat(params.west),
+    }
+    features = features.filter(f => {
+      const [, lat] = f.geometry.coordinates
+      const [lon] = f.geometry.coordinates
+      return (
+        lat >= bounds.south &&
+        lat <= bounds.north &&
+        lon >= bounds.west &&
+        lon <= bounds.east
+      )
+    })
+  }
+
+  const total = features.length
+  const startIndex = (params.page - 1) * params.limit
+  const endIndex = startIndex + params.limit
+  const paginatedFeatures = features.slice(startIndex, endIndex)
+
+  return {
+    type: 'FeatureCollection',
+    features: paginatedFeatures,
+    _meta: {
+      total,
+      returned: paginatedFeatures.length,
+      page: params.page,
+      limit: params.limit,
+      hasMore: endIndex < total,
+    },
+  }
 }
 
 export async function GET(request: Request) {
@@ -36,18 +174,14 @@ export async function GET(request: Request) {
   const page = parseInt(searchParams.get('page') || '1', 10)
   const limit = Math.min(parseInt(searchParams.get('limit') || '100', 10), MAX_FEATURES_PER_REQUEST)
   const useCache = searchParams.get('nocache') !== 'true'
-  const sortBy = searchParams.get('sortBy') || 'id'
-  const sortOrder = searchParams.get('sortOrder') || 'asc'
-  const cluster = searchParams.get('cluster') === 'true'
+  const useDatabase = searchParams.get('db') === 'true'
 
   const cacheKey = cacheKeys.properties(
-    JSON.stringify({ country, ownershipType, north, south, east, west, page, limit, sortBy, sortOrder })
+    JSON.stringify({ country, ownershipType, north, south, east, west, page, limit })
   )
 
-  let data: PropertyGeoJSON = { type: 'FeatureCollection', features: [] }
-
   if (useCache) {
-    const cached = getCache<PropertyGeoJSON>(cacheKey)
+    const cached = getCache<PropertyGeoJSON & { _meta?: PaginationMeta }>(cacheKey)
     if (cached) {
       const headers = rateLimitHeaders(rateLimitResult.remaining, rateLimitResult.resetIn)
       headers.set('X-Cache', 'HIT')
@@ -55,75 +189,28 @@ export async function GET(request: Request) {
     }
   }
 
-  data = getCombinedSampleData()
+  let response: PropertyGeoJSON & { _meta?: PaginationMeta }
 
-  if (country && country !== 'ALL') {
-    data.features = data.features.filter(f => {
-      const lat = f.geometry.coordinates[1]
-      return (country === 'ES' && lat > 36) || (country === 'PT' && lat <= 42 && lat > 36)
-    })
-  }
-
-  if (ownershipType && ownershipType !== 'ALL') {
-    data.features = data.features.filter(
-      f => f.properties.ownershipType === ownershipType
-    )
-  }
-
-  if (north && south && east && west) {
-    const bounds = {
-      north: parseFloat(north),
-      south: parseFloat(south),
-      east: parseFloat(east),
-      west: parseFloat(west),
+  if (useDatabase) {
+    try {
+      response = await fetchFromDatabase({
+        country,
+        ownershipType,
+        north: north ? parseFloat(north) : undefined,
+        south: south ? parseFloat(south) : undefined,
+        east: east ? parseFloat(east) : undefined,
+        west: west ? parseFloat(west) : undefined,
+        page,
+        limit,
+      })
+    } catch (error) {
+      console.error('Database error, falling back to sample data:', error)
+      const sampleData = getCombinedSampleData()
+      response = transformSampleData(sampleData, { country, ownershipType, north, south, east, west, page, limit })
     }
-    data.features = data.features.filter(f => {
-      const [lon, lat] = f.geometry.coordinates
-      return (
-        lat >= bounds.south &&
-        lat <= bounds.north &&
-        lon >= bounds.west &&
-        lon <= bounds.east
-      )
-    })
-  }
-
-  if (sortBy === 'rent') {
-    data.features.sort((a, b) => {
-      const aRent = a.properties.currentRent || 0
-      const bRent = b.properties.currentRent || 0
-      return sortOrder === 'desc' ? bRent - aRent : aRent - bRent
-    })
-  } else if (sortBy === 'price') {
-    data.features.sort((a, b) => {
-      const aPrice = a.properties.purchasePrice || 0
-      const bPrice = b.properties.purchasePrice || 0
-      return sortOrder === 'desc' ? bPrice - aPrice : aPrice - bPrice
-    })
-  } else if (sortBy === 'fundPercentage') {
-    data.features.sort((a, b) => {
-      const aIsFund = a.properties.ownershipType === 'FUND' ? 1 : 0
-      const bIsFund = b.properties.ownershipType === 'FUND' ? 1 : 0
-      return sortOrder === 'desc' ? bIsFund - aIsFund : aIsFund - bIsFund
-    })
-  }
-
-  const total = data.features.length
-  const startIndex = (page - 1) * limit
-  const endIndex = startIndex + limit
-  const paginatedFeatures = data.features.slice(startIndex, endIndex)
-
-  const response: PropertyGeoJSON & { _meta?: PaginationMeta } = {
-    type: 'FeatureCollection',
-    features: paginatedFeatures,
-  }
-
-  response._meta = {
-    total,
-    returned: paginatedFeatures.length,
-    page,
-    limit,
-    hasMore: endIndex < total,
+  } else {
+    const sampleData = getCombinedSampleData()
+    response = transformSampleData(sampleData, { country, ownershipType, north, south, east, west, page, limit })
   }
 
   setCache(cacheKey, response, CACHE_TTL.SHORT)

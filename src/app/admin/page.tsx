@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect } from "react"
+import { useSession } from "next-auth/react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { MapPin, AlertTriangle, CheckCircle, XCircle, Eye, Flag } from "lucide-react"
+import { MapPin, AlertTriangle, CheckCircle, XCircle, Eye, Flag, Loader2 } from "lucide-react"
 
 interface Report {
   id: string
@@ -31,8 +33,9 @@ interface Report {
 }
 
 export default function AdminPage() {
+  const { data: session, status } = useSession()
+  const router = useRouter()
   const [reports, setReports] = useState<Report[]>([])
-  const [isAdmin, setIsAdmin] = useState(false)
   const [loading, setLoading] = useState(true)
   const [newReport, setNewReport] = useState({
     address: "",
@@ -42,65 +45,85 @@ export default function AdminPage() {
     longitude: "",
     description: "",
   })
-  const isInitialized = useRef(false)
+
+  const isAdmin = (session?.user as { role?: string })?.role === "admin"
 
   useEffect(() => {
-    if (isInitialized.current) return
-    isInitialized.current = true
+    if (status === "unauthenticated") {
+      router.push("/auth/login")
+    }
+  }, [status, router])
 
-    const initializeData = () => {
-      const stored = localStorage.getItem("reports")
-      if (stored) {
-        const parsedReports = JSON.parse(stored)
-        setReports(parsedReports)
-      }
+  useEffect(() => {
+    if (status !== "authenticated") return
 
-      const storedUser = localStorage.getItem("user")
-      if (storedUser) {
-        const user = JSON.parse(storedUser)
-        if (user.role === "admin") {
-          setIsAdmin(true)
+    const fetchReports = async () => {
+      try {
+        const response = await fetch("/api/reports")
+        if (response.ok) {
+          const data = await response.json()
+          setReports(data.reports || [])
         }
+      } catch (error) {
+        console.error("Error fetching reports:", error)
+      } finally {
+        setLoading(false)
       }
-      setLoading(false)
     }
 
-    initializeData()
-  }, [])
+    fetchReports()
+  }, [status])
 
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault()
-    const report: Report = {
-      id: `report-${Date.now()}`,
-      ...newReport,
-      latitude: parseFloat(newReport.latitude),
-      longitude: parseFloat(newReport.longitude),
-      country: newReport.province.toLowerCase().includes("lisboa") || 
-                newReport.province.toLowerCase().includes("porto") ||
-                newReport.province.toLowerCase().includes("braga") ? "PT" : "ES",
-      status: "pending",
-      createdAt: new Date().toISOString(),
-    }
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address: newReport.address,
+          city: newReport.city,
+          province: newReport.province,
+          latitude: parseFloat(newReport.latitude),
+          longitude: parseFloat(newReport.longitude),
+          description: newReport.description,
+          country: newReport.province.toLowerCase().includes("lisboa") || 
+                    newReport.province.toLowerCase().includes("porto") ||
+                    newReport.province.toLowerCase().includes("braga") ? "PT" : "ES",
+        }),
+      })
 
-    const stored = localStorage.getItem("reports")
-    const existing = stored ? JSON.parse(stored) : []
-    const updated = [report, ...existing]
-    localStorage.setItem("reports", JSON.stringify(updated))
-    setReports(updated)
-    setNewReport({
-      address: "",
-      city: "",
-      province: "",
-      latitude: "",
-      longitude: "",
-      description: "",
-    })
+      if (response.ok) {
+        const data = await response.json()
+        setReports(prev => [data.report, ...prev])
+        setNewReport({
+          address: "",
+          city: "",
+          province: "",
+          latitude: "",
+          longitude: "",
+          description: "",
+        })
+      }
+    } catch (error) {
+      console.error("Error submitting report:", error)
+    }
   }
 
-  const updateReportStatus = (id: string, status: string) => {
-    const updated = reports.map(r => r.id === id ? { ...r, status } : r)
-    localStorage.setItem("reports", JSON.stringify(updated))
-    setReports(updated)
+  const updateReportStatus = async (id: string, newStatus: string) => {
+    try {
+      const response = await fetch("/api/reports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, status: newStatus }),
+      })
+
+      if (response.ok) {
+        setReports(prev => prev.map(r => r.id === id ? { ...r, status: newStatus } : r))
+      }
+    } catch (error) {
+      console.error("Error updating report:", error)
+    }
   }
 
   const stats = {
@@ -110,8 +133,16 @@ export default function AdminPage() {
     rejected: reports.filter(r => r.status === "rejected").length,
   }
 
-  if (loading) {
-    return <div className="flex items-center justify-center min-h-screen">Cargando...</div>
+  if (status === "loading" || loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    )
+  }
+
+  if (status === "unauthenticated") {
+    return null
   }
 
   return (
