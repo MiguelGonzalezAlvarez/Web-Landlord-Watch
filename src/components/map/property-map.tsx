@@ -16,23 +16,34 @@ import {
   LocateIcon,
   GridIcon,
   CircleIcon,
-  FlameIcon
+  FlameIcon,
+  MapPinIcon,
+  RefreshCwIcon
 } from 'lucide-react'
+import { getCombinedSampleData } from '@/lib/sample-data'
 
 interface PropertyMapProps {
-  initialData: PropertyGeoJSON
-  clusters: CityCluster[]
-  onZoneSelect: (zoneName: string | null) => void
-  selectedZone: string | null
+  clusters?: CityCluster[]
+  onZoneSelect?: (zoneName: string | null) => void
+  selectedZone?: string | null
+  enableViewportLoading?: boolean
 }
 
 const OSM_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
+const MAX_VIEWPORT_PROPERTIES = 500
+
+interface ViewportBounds {
+  north: number
+  south: number
+  east: number
+  west: number
+}
 
 export function PropertyMap({ 
-  initialData, 
-  clusters,
+  clusters = [],
   onZoneSelect,
-  selectedZone 
+  selectedZone,
+  enableViewportLoading = false 
 }: PropertyMapProps) {
   const mapContainer = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
@@ -48,9 +59,36 @@ export function PropertyMap({
     viewMode: 'points',
   })
   const [searchCity, setSearchCity] = useState('')
+  const [viewportData, setViewportData] = useState<PropertyGeoJSON | null>(null)
+  const [loadingViewport, setLoadingViewport] = useState(false)
+  const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null)
+  const [totalProperties, setTotalProperties] = useState(0)
+
+  const sampleData = getCombinedSampleData()
 
   const filteredData = useCallback(() => {
-    let features = [...initialData.features]
+    if (viewportData && enableViewportLoading) {
+      let features = [...viewportData.features]
+      
+      if (filters.country !== 'ALL') {
+        features = features.filter(f => {
+          const lat = f.geometry.coordinates[1]
+          return (filters.country === 'ES' && lat > 36) || (filters.country === 'PT' && lat <= 42 && lat > 36)
+        })
+      }
+      
+      if (filters.ownershipType !== 'ALL') {
+        features = features.filter(f => f.properties.ownershipType === filters.ownershipType)
+      }
+      
+      if (selectedZone) {
+        features = features.filter(f => f.properties.city === selectedZone)
+      }
+      
+      return { type: 'FeatureCollection' as const, features }
+    }
+
+    let features = [...sampleData.features]
     
     if (filters.country !== 'ALL') {
       features = features.filter(f => {
@@ -72,7 +110,52 @@ export function PropertyMap({
     }
     
     return { type: 'FeatureCollection' as const, features }
-  }, [initialData, filters, selectedZone])
+  }, [sampleData, viewportData, filters, selectedZone, enableViewportLoading])
+
+  const fetchViewportProperties = useCallback(async (bounds: ViewportBounds) => {
+    if (!enableViewportLoading) return
+
+    setLoadingViewport(true)
+    try {
+      const params = new URLSearchParams({
+        north: String(bounds.north),
+        south: String(bounds.south),
+        east: String(bounds.east),
+        west: String(bounds.west),
+        limit: String(MAX_VIEWPORT_PROPERTIES),
+      })
+
+      const response = await fetch(`/api/properties?${params.toString()}`)
+      if (response.ok) {
+        const data = await response.json()
+        setViewportData(data)
+        setTotalProperties(data._meta?.total || data.features?.length || 0)
+      }
+    } catch (error) {
+      console.error('Error fetching viewport properties:', error)
+    } finally {
+      setLoadingViewport(false)
+    }
+  }, [enableViewportLoading])
+
+  const updateViewportBounds = useCallback(() => {
+    if (!map.current || !enableViewportLoading) return
+
+    const bounds = map.current.getBounds()
+    const newBounds: ViewportBounds = {
+      north: bounds.getNorth(),
+      south: bounds.getSouth(),
+      east: bounds.getEast(),
+      west: bounds.getWest(),
+    }
+
+    if (!viewportBounds || 
+        Math.abs(newBounds.north - viewportBounds.north) > 0.01 ||
+        Math.abs(newBounds.south - viewportBounds.south) > 0.01) {
+      setViewportBounds(newBounds)
+      fetchViewportProperties(newBounds)
+    }
+  }, [enableViewportLoading, viewportBounds, fetchViewportProperties])
 
   const flyToCity = (cityName: string) => {
     if (!map.current) return
@@ -83,6 +166,8 @@ export function PropertyMap({
       sevilla: [-5.9845, 37.3891],
       lisboa: [-9.1393, 38.7223],
       porto: [-8.6291, 41.1579],
+      bilbao: [-2.9344, 43.3188],
+      malaga: [-4.4214, 36.7213],
     }
     const coords = cityCoords[cityName.toLowerCase()]
     if (coords) {
@@ -119,26 +204,28 @@ export function PropertyMap({
         data: filteredData(),
       })
 
-      map.current.addSource('zones', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: clusters.map(c => ({
-            type: 'Feature',
-            geometry: {
-              type: 'Point',
-              coordinates: c.coordinates,
-            },
-            properties: {
-              id: c.city.toLowerCase().replace(/\s+/g, '-'),
-              name: c.city,
-              fundPercentage: c.fundPercentage,
-              totalProperties: c.properties.length,
-              avgRent: c.avgRent,
-            },
-          })),
-        },
-      })
+      if (clusters.length > 0) {
+        map.current.addSource('zones', {
+          type: 'geojson',
+          data: {
+            type: 'FeatureCollection',
+            features: clusters.map(c => ({
+              type: 'Feature',
+              geometry: {
+                type: 'Point',
+                coordinates: c.coordinates,
+              },
+              properties: {
+                id: c.city.toLowerCase().replace(/\s+/g, '-'),
+                name: c.city,
+                fundPercentage: c.fundPercentage,
+                totalProperties: c.properties.length,
+                avgRent: c.avgRent,
+              },
+            })),
+          },
+        })
+      }
 
       map.current.addLayer({
         id: 'heatmap-layer',
@@ -183,52 +270,72 @@ export function PropertyMap({
         },
       })
 
-      map.current.addLayer({
-        id: 'zones-circles',
-        type: 'circle',
-        source: 'zones',
-        paint: {
-          'circle-color': [
-            'interpolate',
-            ['linear'],
-            ['get', 'fundPercentage'],
-            0, '#22c55e',
-            50, '#f59e0b',
-            100, '#dc2626'
-          ],
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            4, ['get', 'totalProperties'],
-            10, ['*', ['get', 'totalProperties'], 2],
-          ],
-          'circle-opacity': 0.6,
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#fff',
-        },
-        layout: {
-          visibility: 'none',
-        },
-      })
+      if (clusters.length > 0) {
+        map.current.addLayer({
+          id: 'zones-circles',
+          type: 'circle',
+          source: 'zones',
+          paint: {
+            'circle-color': [
+              'interpolate',
+              ['linear'],
+              ['get', 'fundPercentage'],
+              0, '#22c55e',
+              50, '#f59e0b',
+              100, '#dc2626'
+            ],
+            'circle-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              4, ['get', 'totalProperties'],
+              10, ['*', ['get', 'totalProperties'], 2],
+            ],
+            'circle-opacity': 0.6,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#fff',
+          },
+          layout: {
+            visibility: 'none',
+          },
+        })
 
-      map.current.addLayer({
-        id: 'zones-labels',
-        type: 'symbol',
-        source: 'zones',
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-size': 12,
-          'text-anchor': 'center',
-          visibility: 'none',
-        },
-        paint: {
-          'text-color': '#1f2937',
-          'text-halo-color': '#fff',
-          'text-halo-width': 2,
-        },
-        minzoom: 6,
-      })
+        map.current.addLayer({
+          id: 'zones-labels',
+          type: 'symbol',
+          source: 'zones',
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-size': 12,
+            'text-anchor': 'center',
+            visibility: 'none',
+          },
+          paint: {
+            'text-color': '#1f2937',
+            'text-halo-color': '#fff',
+            'text-halo-width': 2,
+          },
+          minzoom: 6,
+        })
+
+        map.current.on('click', 'zones-circles', (e) => {
+          if (e.features && e.features[0]) {
+            const zoneName = e.features[0].properties?.name
+            if (zoneName && onZoneSelect) {
+              onZoneSelect(zoneName)
+              flyToCity(zoneName)
+            }
+          }
+        })
+
+        map.current.on('mouseenter', 'zones-circles', () => {
+          if (map.current) map.current.getCanvas().style.cursor = 'pointer'
+        })
+
+        map.current.on('mouseleave', 'zones-circles', () => {
+          if (map.current) map.current.getCanvas().style.cursor = ''
+        })
+      }
 
       map.current.addLayer({
         id: 'properties-circles',
@@ -279,16 +386,6 @@ export function PropertyMap({
         }
       })
 
-      map.current.on('click', 'zones-circles', (e) => {
-        if (e.features && e.features[0]) {
-          const zoneName = e.features[0].properties?.name
-          if (zoneName) {
-            onZoneSelect(zoneName)
-            flyToCity(zoneName)
-          }
-        }
-      })
-
       map.current.on('mouseenter', 'properties-circles', () => {
         if (map.current) map.current.getCanvas().style.cursor = 'pointer'
       })
@@ -297,13 +394,10 @@ export function PropertyMap({
         if (map.current) map.current.getCanvas().style.cursor = ''
       })
 
-      map.current.on('mouseenter', 'zones-circles', () => {
-        if (map.current) map.current.getCanvas().style.cursor = 'pointer'
-      })
-
-      map.current.on('mouseleave', 'zones-circles', () => {
-        if (map.current) map.current.getCanvas().style.cursor = ''
-      })
+      if (enableViewportLoading) {
+        map.current.on('moveend', updateViewportBounds)
+        updateViewportBounds()
+      }
 
       setLoaded(true)
     })
@@ -312,8 +406,7 @@ export function PropertyMap({
       map.current?.remove()
       map.current = null
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clusters, onZoneSelect])
+  }, [clusters, onZoneSelect, enableViewportLoading, filteredData, updateViewportBounds])
 
   useEffect(() => {
     if (!map.current || !loaded) return
@@ -383,9 +476,46 @@ export function PropertyMap({
     flyToCity(searchCity)
   }
 
+  const currentData = filteredData()
+  const fundCount = currentData.features.filter(f => f.properties.ownershipType === 'FUND').length
+  const privateCount = currentData.features.filter(f => f.properties.ownershipType === 'PRIVATE').length
+
   return (
     <div className="relative w-full h-full">
       <div ref={mapContainer} className="w-full h-full min-h-[500px]" />
+      
+      <div className="absolute top-4 right-4 z-10">
+        <Card className="w-48 shadow-lg">
+          <CardContent className="p-3">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2">
+                <MapPinIcon className="h-4 w-4 text-muted-foreground" />
+                <span className="text-muted-foreground">Propiedades:</span>
+              </div>
+              {loadingViewport ? (
+                <RefreshCwIcon className="h-4 w-4 animate-spin text-muted-foreground" />
+              ) : (
+                <span className="font-medium">{currentData.features.length}</span>
+              )}
+            </div>
+            {enableViewportLoading && totalProperties > currentData.features.length && (
+              <p className="text-xs text-muted-foreground mt-1">
+                +{totalProperties - currentData.features.length} más al hacer zoom
+              </p>
+            )}
+            <div className="flex items-center gap-2 text-xs mt-1 text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-red-500" />
+                {fundCount} fondos
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-green-500" />
+                {privateCount} privado
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
       
       <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
         <Card className="w-64 shadow-lg">
@@ -573,8 +703,8 @@ export function PropertyMap({
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground">Tipo:</span>
               <Badge variant={
-                selectedProperty.properties.ownershipType === 'FUND' ? 'fund' :
-                selectedProperty.properties.ownershipType === 'PRIVATE' ? 'private' : 'unknown'
+                selectedProperty.properties.ownershipType === 'FUND' ? 'destructive' :
+                selectedProperty.properties.ownershipType === 'PRIVATE' ? 'default' : 'secondary'
               }>
                 {selectedProperty.properties.ownershipType}
               </Badge>

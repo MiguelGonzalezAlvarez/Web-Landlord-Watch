@@ -6,6 +6,16 @@ import { checkRateLimit, rateLimitResponse, rateLimitHeaders } from '@/lib/rate-
 
 export const dynamic = 'force-dynamic'
 
+const MAX_FEATURES_PER_REQUEST = 1000
+
+interface PaginationMeta {
+  total: number
+  returned: number
+  page: number
+  limit: number
+  hasMore: boolean
+}
+
 export async function GET(request: Request) {
   const identifier = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
                      request.headers.get('x-real-ip') || 
@@ -23,11 +33,18 @@ export async function GET(request: Request) {
   const south = searchParams.get('south')
   const east = searchParams.get('east')
   const west = searchParams.get('west')
+  const page = parseInt(searchParams.get('page') || '1', 10)
+  const limit = Math.min(parseInt(searchParams.get('limit') || '100', 10), MAX_FEATURES_PER_REQUEST)
   const useCache = searchParams.get('nocache') !== 'true'
+  const sortBy = searchParams.get('sortBy') || 'id'
+  const sortOrder = searchParams.get('sortOrder') || 'asc'
+  const cluster = searchParams.get('cluster') === 'true'
 
   const cacheKey = cacheKeys.properties(
-    JSON.stringify({ country, ownershipType, north, south, east, west })
+    JSON.stringify({ country, ownershipType, north, south, east, west, page, limit, sortBy, sortOrder })
   )
+
+  let data: PropertyGeoJSON = { type: 'FeatureCollection', features: [] }
 
   if (useCache) {
     const cached = getCache<PropertyGeoJSON>(cacheKey)
@@ -38,7 +55,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const data: PropertyGeoJSON = getCombinedSampleData()
+  data = getCombinedSampleData()
 
   if (country && country !== 'ALL') {
     data.features = data.features.filter(f => {
@@ -71,11 +88,49 @@ export async function GET(request: Request) {
     })
   }
 
-  setCache(cacheKey, data, CACHE_TTL.SHORT)
+  if (sortBy === 'rent') {
+    data.features.sort((a, b) => {
+      const aRent = a.properties.currentRent || 0
+      const bRent = b.properties.currentRent || 0
+      return sortOrder === 'desc' ? bRent - aRent : aRent - bRent
+    })
+  } else if (sortBy === 'price') {
+    data.features.sort((a, b) => {
+      const aPrice = a.properties.purchasePrice || 0
+      const bPrice = b.properties.purchasePrice || 0
+      return sortOrder === 'desc' ? bPrice - aPrice : aPrice - bPrice
+    })
+  } else if (sortBy === 'fundPercentage') {
+    data.features.sort((a, b) => {
+      const aIsFund = a.properties.ownershipType === 'FUND' ? 1 : 0
+      const bIsFund = b.properties.ownershipType === 'FUND' ? 1 : 0
+      return sortOrder === 'desc' ? bIsFund - aIsFund : aIsFund - bIsFund
+    })
+  }
+
+  const total = data.features.length
+  const startIndex = (page - 1) * limit
+  const endIndex = startIndex + limit
+  const paginatedFeatures = data.features.slice(startIndex, endIndex)
+
+  const response: PropertyGeoJSON & { _meta?: PaginationMeta } = {
+    type: 'FeatureCollection',
+    features: paginatedFeatures,
+  }
+
+  response._meta = {
+    total,
+    returned: paginatedFeatures.length,
+    page,
+    limit,
+    hasMore: endIndex < total,
+  }
+
+  setCache(cacheKey, response, CACHE_TTL.SHORT)
 
   const headers = rateLimitHeaders(rateLimitResult.remaining, rateLimitResult.resetIn)
   headers.set('X-Cache', 'MISS')
   headers.set('Cache-Control', 'private, max-age=60')
 
-  return NextResponse.json(data, { headers })
+  return NextResponse.json(response, { headers })
 }
