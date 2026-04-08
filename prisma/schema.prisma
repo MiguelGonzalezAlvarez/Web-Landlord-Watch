@@ -151,3 +151,23 @@ model DataSource {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+model Report {
+  id          String   @id @default(cuid())
+  userId      String?
+  address     String
+  city        String
+  province    String
+  country     Country
+  latitude    Float
+  longitude   Float
+  description String?
+  evidenceUrl String?
+  status      String   @default("pending")
+  adminNotes  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([city])
+}

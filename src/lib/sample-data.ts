@@ -342,6 +342,176 @@ export const SAMPLE_DATA_ES: PropertyGeoJSON = {
         surfaceArea: 180,
         source: "Catastro Demo"
       }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-5.9969, 37.3891] },
+      properties: {
+        id: "21",
+        address: "Calle Sierpes 85",
+        city: "Sevilla",
+        province: "Sevilla",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Testa Residencial",
+        purchasePrice: 1200000,
+        currentRent: 1800,
+        surfaceArea: 140,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-5.9850, 37.3920] },
+      properties: {
+        id: "22",
+        address: "Plaza Nueva 12",
+        city: "Sevilla",
+        province: "Sevilla",
+        propertyType: "COMMERCIAL",
+        ownershipType: "PRIVATE",
+        fundName: null,
+        purchasePrice: 680000,
+        currentRent: 2100,
+        surfaceArea: 165,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-5.9700, 37.3800] },
+      properties: {
+        id: "23",
+        address: "Avenida de la Constitución 45",
+        city: "Sevilla",
+        province: "Sevilla",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Azora Capital",
+        purchasePrice: 950000,
+        currentRent: 1450,
+        surfaceArea: 115,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-2.9344, 43.3188] },
+      properties: {
+        id: "24",
+        address: "Gran Vía 35",
+        city: "Bilbao",
+        province: "Vizcaya",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Blackstone Residential",
+        purchasePrice: 2100000,
+        currentRent: 3200,
+        surfaceArea: 185,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-2.9250, 43.2620] },
+      properties: {
+        id: "25",
+        address: "Casco Viejo 18",
+        city: "Bilbao",
+        province: "Vizcaya",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "PRIVATE",
+        fundName: null,
+        purchasePrice: 380000,
+        currentRent: 980,
+        surfaceArea: 80,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-2.9400, 43.3100] },
+      properties: {
+        id: "26",
+        address: "Plaza Elíptica 7",
+        city: "Bilbao",
+        province: "Vizcaya",
+        propertyType: "COMMERCIAL",
+        ownershipType: "FUND",
+        fundName: "Cerberus Capital",
+        purchasePrice: 3200000,
+        currentRent: 8500,
+        surfaceArea: 240,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-4.4214, 36.7213] },
+      properties: {
+        id: "27",
+        address: "Calle Larios 45",
+        city: "Málaga",
+        province: "Málaga",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Vivenio REIT",
+        purchasePrice: 1650000,
+        currentRent: 2500,
+        surfaceArea: 155,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-4.4150, 36.7250] },
+      properties: {
+        id: "28",
+        address: "Plaza de la Constitución 8",
+        city: "Málaga",
+        province: "Málaga",
+        propertyType: "COMMERCIAL",
+        ownershipType: "PRIVATE",
+        fundName: null,
+        purchasePrice: 720000,
+        currentRent: 2400,
+        surfaceArea: 175,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-4.4300, 36.7100] },
+      properties: {
+        id: "29",
+        address: "Avenida de Cervantes 22",
+        city: "Málaga",
+        province: "Málaga",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Greystar",
+        purchasePrice: 1400000,
+        currentRent: 2100,
+        surfaceArea: 130,
+        source: "Catastro Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-4.4100, 36.7300] },
+      properties: {
+        id: "30",
+        address: "Calle Carretería 65",
+        city: "Málaga",
+        province: "Málaga",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "UNKNOWN",
+        fundName: null,
+        purchasePrice: 295000,
+        currentRent: 850,
+        surfaceArea: 70,
+        source: "Catastro Demo"
+      }
     }
   ]
 }
@@ -414,6 +584,74 @@ export const SAMPLE_DATA_PT: PropertyGeoJSON = {
         purchasePrice: 450000,
         currentRent: 1100,
         surfaceArea: 95,
+        source: "Dados Abertos PT Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-8.6050, 41.1750] },
+      properties: {
+        id: "pt5",
+        address: "Rua de Cedofeita 180",
+        city: "Porto",
+        province: "Porto",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Fidelity Portugal",
+        purchasePrice: 1650000,
+        currentRent: 3100,
+        surfaceArea: 220,
+        source: "Dados Abertos PT Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-8.6200, 41.1450] },
+      properties: {
+        id: "pt6",
+        address: "Avenida dos Aliados 55",
+        city: "Porto",
+        province: "Porto",
+        propertyType: "COMMERCIAL",
+        ownershipType: "FUND",
+        fundName: "Morgan Stanley Real Estate",
+        purchasePrice: 4500000,
+        currentRent: 12000,
+        surfaceArea: 320,
+        source: "Dados Abertos PT Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-8.4280, 41.5511] },
+      properties: {
+        id: "pt7",
+        address: "Avenida da Liberdade 25",
+        city: "Braga",
+        province: "Braga",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "PRIVATE",
+        fundName: null,
+        purchasePrice: 220000,
+        currentRent: 650,
+        surfaceArea: 95,
+        source: "Dados Abertos PT Demo"
+      }
+    },
+    {
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [-8.4150, 41.5450] },
+      properties: {
+        id: "pt8",
+        address: "Rua do Sameiro 12",
+        city: "Braga",
+        province: "Braga",
+        propertyType: "RESIDENTIAL",
+        ownershipType: "FUND",
+        fundName: "Imoreal Fund",
+        purchasePrice: 850000,
+        currentRent: 1350,
+        surfaceArea: 125,
         source: "Dados Abertos PT Demo"
       }
     }
