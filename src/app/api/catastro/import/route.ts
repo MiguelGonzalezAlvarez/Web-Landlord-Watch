@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { PropertyType, OwnershipType, Country } from "@prisma/client"
 import { prisma } from "@/lib/prisma"
+import { requireAdmin } from "@/lib/api-auth"
 
 const CATASTRO_WFS_URL = "https://www.sedecatastro.gob.es/BCYC_LayerCatalog/BCYC_URB_VIVIENDA_EESS/wfs"
 
@@ -13,6 +14,11 @@ interface CatastroImportResult {
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireAdmin()
+  if (authResult instanceof NextResponse) {
+    return authResult
+  }
+
   const startTime = Date.now()
   const errors: string[] = []
   let imported = 0

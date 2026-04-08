@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/auth"
 import { Prisma } from "@prisma/client"
+import { requireAuth, requireAdmin } from "@/lib/api-auth"
 
 interface SampleReport {
   id: string
@@ -96,6 +96,11 @@ function fetchFromSample(params: { status?: string; city?: string; limit: number
 
 export async function GET(request: Request) {
   try {
+    const authResult = await requireAuth()
+    if (authResult instanceof NextResponse) {
+      return authResult
+    }
+
     const { searchParams } = new URL(request.url)
     const status = searchParams.get("status")
     const city = searchParams.get("city")
@@ -120,7 +125,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth()
+    const authResult = await requireAuth()
+    if (authResult instanceof NextResponse) {
+      return authResult
+    }
+
     const body = await request.json()
     const { address, city, province, latitude, longitude, description } = body
 
@@ -144,7 +153,7 @@ export async function POST(request: Request) {
           latitude: parseFloat(String(latitude)),
           longitude: parseFloat(String(longitude)),
           description,
-          userId: (session?.user as { id?: string })?.id || null,
+          userId: authResult.id,
           status: "pending",
         },
       })
@@ -176,14 +185,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await auth()
-    const isAdmin = (session?.user as { role?: string })?.role === "admin"
-    
-    if (!isAdmin) {
-      return NextResponse.json(
-        { error: "No autorizado" },
-        { status: 403 }
-      )
+    const authResult = await requireAdmin()
+    if (authResult instanceof NextResponse) {
+      return authResult
     }
 
     const body = await request.json()

@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server'
 import { validateProperty, deduplicateProperties, type PropertyData } from '@/lib/validation'
+import { requireAuth } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
+  const authResult = await requireAuth()
+  if (authResult instanceof NextResponse) {
+    return authResult
+  }
+
   try {
     const body = await request.json()
     const { properties, action } = body

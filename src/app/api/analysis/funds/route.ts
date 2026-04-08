@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getCombinedSampleData } from '@/lib/sample-data'
 import { analyzePurchasePatterns, FUND_PATTERNS, type Property } from '@/lib/fund-detection/patterns'
 import { prisma } from '@/lib/prisma'
+import { requireAuth } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +36,11 @@ async function fetchFundAnalysisFromDB() {
 }
 
 export async function GET() {
+  const authResult = await requireAuth()
+  if (authResult instanceof NextResponse) {
+    return authResult
+  }
+
   const useDatabase = false
 
   let properties: Property[]

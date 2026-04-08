@@ -5,6 +5,7 @@ import { getCache, setCache, cacheKeys, CACHE_TTL } from '@/lib/cache'
 import { checkRateLimit, rateLimitResponse, rateLimitHeaders } from '@/lib/rate-limit'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@prisma/client'
+import { requireAuth } from '@/lib/api-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -155,6 +156,11 @@ function transformSampleData(data: PropertyGeoJSON, params: {
 }
 
 export async function GET(request: Request) {
+  const authResult = await requireAuth()
+  if (authResult instanceof NextResponse) {
+    return authResult
+  }
+
   const identifier = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 
                      request.headers.get('x-real-ip') || 
                      'unknown'
