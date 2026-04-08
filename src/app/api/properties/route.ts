@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { getCombinedSampleData } from '@/lib/sample-data'
 import { PropertyGeoJSON } from '@/types/geo'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const country = searchParams.get('country')

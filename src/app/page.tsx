@@ -1,25 +1,41 @@
 "use client"
 
 import { useState, useMemo } from "react"
+import { useSession } from "next-auth/react"
 import { PropertyMap } from "@/components/map/property-map"
 import { ZoneStatsPanel } from "@/components/map/zone-stats-panel"
 import { Dashboard } from "@/components/dashboard/dashboard"
+import { UserNav } from "@/components/user-nav"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { 
   Building2Icon, 
   TrendingUpIcon, 
   MapIcon, 
   AlertTriangleIcon,
   TrendingDownIcon,
-  BarChart3Icon
+  BarChart3Icon,
+  StarIcon
 } from "lucide-react"
 import { getCombinedSampleData } from "@/lib/sample-data"
 import { calculateZoneStats, clusterByCity } from "@/lib/geo-utils"
 
+function getStoredUser() {
+  if (typeof window === 'undefined') return null
+  const stored = localStorage.getItem('landlord_user')
+  return stored ? JSON.parse(stored) : null
+}
+
 export default function Home() {
+  const { data: session } = useSession()
   const sampleData = getCombinedSampleData()
   const [selectedZone, setSelectedZone] = useState<string | null>(null)
+  const [favoriteZones, setFavoriteZones] = useState<string[]>(() => {
+    const user = getStoredUser()
+    return user?.savedZones || []
+  })
+  const isLoggedIn = !!(getStoredUser() || session)
 
   const allStats = useMemo(() => {
     const uniqueCities = [...new Set(sampleData.features.map(f => f.properties.city))]
@@ -71,6 +87,33 @@ export default function Home() {
                   {zonesAbove50} zonas en alerta
                 </Badge>
               )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (!isLoggedIn) {
+                    window.location.href = '/auth/login'
+                    return
+                  }
+                  if (selectedZone) {
+                    const newFavorites = favoriteZones.includes(selectedZone) 
+                      ? favoriteZones.filter(z => z !== selectedZone)
+                      : [...favoriteZones, selectedZone]
+                    setFavoriteZones(newFavorites)
+                    
+                    const stored = localStorage.getItem('landlord_user')
+                    if (stored) {
+                      const user = JSON.parse(stored)
+                      user.savedZones = newFavorites
+                      localStorage.setItem('landlord_user', JSON.stringify(user))
+                    }
+                  }
+                }}
+                className="ml-2"
+              >
+                <StarIcon className={`h-4 w-4 ${selectedZone && favoriteZones.includes(selectedZone) ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+              </Button>
+              <UserNav />
             </div>
           </div>
         </div>
