@@ -1,8 +1,18 @@
+/**
+ * Authentication utilities for API routes
+ * @packageDocumentation
+ */
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth/auth'
 
+/**
+ * User roles in the application
+ */
 export type UserRole = 'user' | 'admin'
 
+/**
+ * Authenticated user object
+ */
 export type AuthUser = {
   id: string
   email: string
@@ -10,10 +20,17 @@ export type AuthUser = {
   role: UserRole
 }
 
+/**
+ * Result of session check
+ */
 export type AuthResult =
   | { authenticated: true; user: AuthUser }
   | { authenticated: false; user: null }
 
+/**
+ * Get current session and return authentication status
+ * @returns Promise resolving to AuthResult with user info or null
+ */
 export async function getSession(): Promise<AuthResult> {
   const session = await auth()
   
@@ -45,6 +62,10 @@ export async function requireAuth(): Promise<NextResponse | AuthUser> {
   return result.user
 }
 
+/**
+ * Require admin role for API routes
+ * @returns AuthUser if authenticated as admin, NextResponse with 401/403 error otherwise
+ */
 export async function requireAdmin(): Promise<NextResponse | AuthUser> {
   const result = await getSession()
   
@@ -65,6 +86,11 @@ export async function requireAdmin(): Promise<NextResponse | AuthUser> {
   return result.user
 }
 
+/**
+ * Create unauthorized (401) JSON response
+ * @param message - Error message to return
+ * @returns NextResponse with 401 status
+ */
 export function unauthorizedResponse(message = 'No autorizado') {
   return NextResponse.json(
     { error: 'No autorizado', message },
@@ -72,6 +98,11 @@ export function unauthorizedResponse(message = 'No autorizado') {
   )
 }
 
+/**
+ * Create forbidden (403) JSON response
+ * @param message - Error message to return
+ * @returns NextResponse with 403 status
+ */
 export function forbiddenResponse(message = 'Acceso denegado') {
   return NextResponse.json(
     { error: 'Acceso denegado', message },
@@ -79,6 +110,11 @@ export function forbiddenResponse(message = 'Acceso denegado') {
   )
 }
 
+/**
+ * Create bad request (400) JSON response
+ * @param message - Error message to return
+ * @returns NextResponse with 400 status
+ */
 export function badRequestResponse(message: string) {
   return NextResponse.json(
     { error: 'Solicitud inválida', message },
@@ -86,6 +122,11 @@ export function badRequestResponse(message: string) {
   )
 }
 
+/**
+ * Create server error (500) JSON response
+ * @param message - Error message to return
+ * @returns NextResponse with 500 status
+ */
 export function serverErrorResponse(message = 'Error interno del servidor') {
   return NextResponse.json(
     { error: 'Error del servidor', message },

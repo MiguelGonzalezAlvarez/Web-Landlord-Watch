@@ -1,9 +1,15 @@
-import { test, expect } from '@playwright/test'
+import { test } from '@playwright/test'
+import { AdminPage } from './pages/admin.page'
 
 test.describe('Admin Page', () => {
-  test('should redirect to login when not authenticated', async ({ page }) => {
-    await page.goto('/admin')
-    
-    await expect(page).toHaveURL(/\/auth\/login/)
+  let adminPage: AdminPage
+
+  test.beforeEach(async ({ page }) => {
+    adminPage = new AdminPage(page)
+  })
+
+  test('should redirect to login when not authenticated', async () => {
+    await adminPage.goto()
+    await adminPage.expectToBeRedirectedToLogin()
   })
 })

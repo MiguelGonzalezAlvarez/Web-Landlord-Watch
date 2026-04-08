@@ -1,3 +1,7 @@
+/**
+ * Prisma client singleton with connection pooling
+ * @packageDocumentation
+ */
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool, PoolConfig } from 'pg'
@@ -7,6 +11,10 @@ const globalForPrisma = globalThis as unknown as {
   pool: Pool | undefined
 }
 
+/**
+ * Create Prisma client with pg adapter and connection pooling
+ * Falls back to mock client if DATABASE_URL is not set
+ */
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL
 
@@ -40,6 +48,10 @@ function createPrismaClient() {
   }
 }
 
+/**
+ * Create mock Prisma client for development without database
+ * Returns empty arrays/nulls to allow UI testing
+ */
 function createMockPrismaClient() {
   return {
     report: {
@@ -67,6 +79,9 @@ function createMockPrismaClient() {
   } as unknown as PrismaClient
 }
 
+/**
+ * Prisma client singleton - reuse in development to avoid connection exhaustion
+ */
 export const prisma = globalForPrisma.prisma ?? createPrismaClient()
 
 if (process.env.NODE_ENV !== 'production') {
